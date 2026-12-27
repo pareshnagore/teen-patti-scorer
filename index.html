@@ -139,6 +139,18 @@
   .tag{font-size:11px;padding:3px 8px;border-radius:20px;background:#161c27;border:1px solid #2a3446;color:#93a0b8;font-weight:600}
   .foot{color:#4d5666;font-size:11.5px;line-height:1.6;margin-top:6px}
 
+  /* settle up */
+  .snets{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+  .srow{display:flex;align-items:baseline;gap:7px;padding:6px 11px;border-radius:9px;background:#0e1219;border:1px solid #1f2634;font-size:12.5px}
+  .sname{color:#c3cde0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .srow .num{font-weight:700;font-variant-numeric:tabular-nums}
+  .srow .num.pos{color:#4ade80}
+  .srow .num.neg{color:#f87171}
+  .spays{display:flex;flex-direction:column;gap:6px}
+  .pay{padding:9px 12px;border-radius:10px;background:#16211c;border:1px solid #2f6b45;font-size:13.5px;color:#93a0b8}
+  .pay b{color:#e9ecf3;font-weight:600}
+  .pay .amt{float:right;color:#fbbf24;font-weight:700}
+
   @media (max-width:640px){
     body{-webkit-text-size-adjust:100%}
     .app{padding:14px 12px calc(64px + env(safe-area-inset-bottom))}
@@ -204,6 +216,11 @@
       <button class="btn" id="reset">Reset game</button>
     </div>
     <div id="result"></div>
+  </section>
+
+  <section>
+    <h2>Settle up <span class="hint">who owes whom &mdash; updates after every round</span></h2>
+    <div id="settle"></div>
   </section>
 
   <section>
@@ -288,6 +305,7 @@ const state = {
   players : [ mkPlayer('Player 1'), mkPlayer('Player 2'), mkPlayer('Player 3') ],
   result  : null,
   picking : false,
+  baseline: {},          // player id -> chips at the start of the session
   history : []
 };
 
@@ -408,6 +426,56 @@ function renderHistory(){
   }).join('');
 }
 
+/* ───────────────────────────── settle up ───────────────────────────── */
+/* Net for a player = chips now minus their chips when this session started.
+   The baseline is captured the first time a round is scored (or when a player
+   is added mid-game), so editing chips before round 1 doesn't skew it. */
+function netOf(p){
+  const base = state.baseline[p.id];
+  return p.chips - (typeof base === 'number' ? base : p.chips);
+}
+
+/* Turn the net positions into the fewest payments that square everyone up. */
+function settlements(){
+  const list = state.players.map(p=>({ name: p.name, net: netOf(p) }));
+  const debtors   = list.filter(x=>x.net < 0).map(x=>({ name:x.name, amt:-x.net })).sort((a,b)=>b.amt-a.amt);
+  const creditors = list.filter(x=>x.net > 0).map(x=>({ name:x.name, amt: x.net })).sort((a,b)=>b.amt-a.amt);
+
+  const out = [];
+  let i = 0, j = 0;
+  while (i < debtors.length && j < creditors.length){
+    const amt = Math.min(debtors[i].amt, creditors[j].amt);
+    out.push({ from: debtors[i].name, to: creditors[j].name, amt });
+    debtors[i].amt   -= amt;
+    creditors[j].amt -= amt;
+    if (debtors[i].amt === 0)   i++;
+    if (creditors[j].amt === 0) j++;
+  }
+  return out;
+}
+
+function renderSettlement(){
+  const el = $('#settle');
+  const nets = state.players.map(p=>({ name: p.name, net: netOf(p) }));
+
+  if (!nets.some(n=>n.net !== 0)){
+    el.innerHTML = '<div class="empty-msg">All square &mdash; nobody owes anybody yet.</div>';
+    return;
+  }
+
+  const nrows = nets.map(n=>{
+    const cls  = n.net>0 ? 'pos' : n.net<0 ? 'neg' : '';
+    const sign = n.net>0 ? '+' : '';
+    return `<div class="srow"><span class="sname">${esc(n.name)}</span><span class="num ${cls}">${sign}${n.net}</span></div>`;
+  }).join('');
+
+  const pays = settlements().map(t=>
+    `<div class="pay"><b>${esc(t.from)}</b> pays <b>${esc(t.to)}</b> <span class="amt">${t.amt}</span></div>`
+  ).join('');
+
+  el.innerHTML = `<div class="snets">${nrows}</div>${pays ? `<div class="spays">${pays}</div>` : ''}`;
+}
+
 /* ───────────────────────────── persistence ───────────────────────────── */
 const STORE_KEY = 'teenpatti.scorer.v2';
 
@@ -422,7 +490,8 @@ function saveState(){
       players : state.players,
       history : state.history,
       result  : state.result,
-      picking : state.picking
+      picking : state.picking,
+      baseline: state.baseline
     }));
   }catch(e){ /* private browsing / quota — the game still works in memory */ }
 }
@@ -450,6 +519,7 @@ function loadState(){
     }
     if (Array.isArray(d.history)) state.history = d.history;
     state.result = d.result ?? null;
+    if (d.baseline && typeof d.baseline === 'object') state.baseline = d.baseline;
     if (typeof d.picking === 'boolean') state.picking = d.picking && !state.result;
     if (typeof d.active === 'number' && d.active < state.players.length) state.active = d.active;
   }catch(e){ /* corrupt payload — fall back to a fresh game */ }
@@ -471,6 +541,7 @@ function render(){
   renderPlayers();
   renderDeck();
   renderResult();
+  renderSettlement();
   renderHistory();
   saveState();
 }
@@ -563,6 +634,12 @@ function settleRound(winners, evals){
     bets  : state.players.map(p=>p.bet)
   };
 
+  // remember where everyone started the session, so the settle-up summary
+  // measures the whole game rather than just the last hand
+  state.players.forEach(p=>{
+    if (typeof state.baseline[p.id] !== 'number') state.baseline[p.id] = p.chips;
+  });
+
   state.players.forEach((p,i)=>{ p.chips += gains[i] - p.bet; });
 
   const variantLabel = { classic:'Classic', muflis:'Muflis', ak47:'AK-47' }[state.variant];
@@ -625,6 +702,7 @@ function resetGame(){
   ];
   state.history = [];
   state.result = null;
+  state.baseline = {};
   state.round = 1;
   state.active = 0;
   render();
@@ -686,6 +764,8 @@ function nextPlayerName(){
 
 function removePlayer(pi){
   if (state.players.length <= 2) return;   // a hand needs at least two
+  const gone = state.players[pi];
+  delete state.baseline[gone.id];          // drop their session baseline too
   state.players.splice(pi, 1);
   if (state.active >= state.players.length) state.active = 0;
   state.result = null;
