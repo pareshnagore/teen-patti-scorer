@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d12" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Patti Score" />
+<link rel="manifest" href="manifest.json" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<title>Teen Patti Scorer</title>
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:#e9ecf3;
+    background:#0b0d12;
+    background-image:radial-gradient(900px 480px at 10% -12%,#1c2436 0%,transparent 62%),radial-gradient(760px 420px at 100% -6%,#15271f 0%,transparent 58%);
+    background-attachment:fixed;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:940px;margin:0 auto;padding:20px 16px 72px}
+
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;margin-bottom:16px}
+  h1{font-size:20px;margin:0;letter-spacing:-.2px}
+  h1 b{color:#4ade80;font-weight:700}
+  .ctrls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .fld{display:flex;align-items:center;gap:6px;font-size:11px;color:#8d97ad;text-transform:uppercase;letter-spacing:.07em}
+  select,input{font:inherit;font-size:13px;color:#e9ecf3;background:#141821;border:1px solid #262f3f;border-radius:8px;padding:7px 9px;outline:none;min-width:0}
+  select:focus,input:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16)}
+  input[type=number]{width:82px}
+
+  section{background:#11151d;border:1px solid #1f2634;border-radius:14px;padding:14px;margin-bottom:14px}
+  h2{font-size:11px;letter-spacing:.11em;text-transform:uppercase;color:#7d879c;margin:0 0 10px;font-weight:600}
+  .hint{color:#5d6779;text-transform:none;letter-spacing:0;font-weight:400;font-size:11px;margin-left:6px}
+
+  /* players */
+  .player{
+    display:grid;grid-template-columns:132px auto minmax(0,1fr) auto 92px 26px;gap:10px;align-items:center;
+    padding:8px;border:1px solid transparent;border-radius:11px;cursor:pointer;transition:.12s;
+  }
+  .player+.player{margin-top:4px}
+  .player:hover{background:#141a24}
+  .player.active{background:#16211c;border-color:#2f6b45}
+  .player .name{width:100%;text-align:left;background:transparent;border-color:transparent;font-weight:600;font-size:13px}
+  .player .name:focus{background:#141821;border-color:#4ade80}
+  .player .chips{width:100%;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+  .player .chips.neg{color:#f87171}
+  .chips-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:0}
+  .clabel{font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:#5d6779;font-weight:600}
+
+  /* bet stepper */
+  .bet{display:flex;align-items:center;gap:1px;background:#0e1219;border:1px solid #2a3446;border-radius:9px;padding:2px}
+  .bet .step{
+    font:inherit;font-family:inherit;font-size:16px;font-weight:700;line-height:1;cursor:pointer;
+    width:30px;height:30px;border-radius:7px;border:1px solid transparent;background:#1a212d;color:#9fb0c9;
+    display:flex;align-items:center;justify-content:center;padding:0;
+    -webkit-tap-highlight-color:transparent;user-select:none;
+  }
+  .bet .step:hover{background:#243044;color:#fff;border-color:#3d4a62}
+  .bet .step:active{transform:scale(.92);background:#4ade80;color:#06210f}
+  .bet .bval{
+    min-width:44px;text-align:center;font-size:13px;font-weight:700;color:#fbbf24;
+    font-variant-numeric:tabular-nums;padding:0 2px;
+  }
+
+  /* remove player */
+  .rmcell{display:flex;align-items:center;justify-content:center}
+  .rm{
+    width:26px;height:26px;border-radius:7px;border:1px solid #2a3446;background:transparent;
+    color:#7d879c;font-size:17px;line-height:1;cursor:pointer;padding:0;
+    display:flex;align-items:center;justify-content:center;
+    -webkit-tap-highlight-color:transparent;user-select:none;
+  }
+  .rm:hover{border-color:#6b2f2f;background:#2a1618;color:#f87171}
+  .rm:active{transform:scale(.9)}
+  .cards{display:flex;gap:5px}
+  .slot{
+    width:38px;height:46px;border-radius:7px;border:1px dashed #2c3648;background:#0e1219;
+    color:#3f4a5c;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;
+    padding:0;cursor:pointer;font-family:inherit;
+  }
+  .slot.filled{border:1px solid #37425a;background:#f4f6fb;color:#161b24;border-style:solid}
+  .slot.filled.red{color:#d92d3f}
+  .slot.empty:hover{border-color:#4ade80;color:#4ade80}
+  .hand{font-size:12.5px;color:#93a0b8;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hand strong{color:#fbbf24;font-weight:600}
+
+  /* deck — one row per suit: ♠ ♥ ♦ ♣ down the left, A→2 across */
+  .deck{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+  .drow{display:grid;grid-template-columns:22px repeat(13,1fr);gap:4px;align-items:center}
+  .die{font-size:16px;text-align:center;color:#9aa7bd;line-height:1}
+  .die.red{color:#e4606f}
+  .dc{
+    font:inherit;font-family:inherit;font-size:13px;font-weight:700;height:44px;border-radius:7px;
+    background:#f2f4f9;color:#131922;border:1px solid #c9d2e2;cursor:pointer;transition:.1s;padding:0;
+    display:flex;align-items:center;justify-content:center;
+    user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  .dc.red{color:#d92d3f}
+  .dc:hover:not(.used){transform:translateY(-2px);box-shadow:0 3px 10px rgba(0,0,0,.4)}
+  .dc:active:not(.used){transform:scale(.94);transition:none}
+  .dc.used{opacity:.15;cursor:not-allowed;filter:grayscale(1)}
+
+  /* buttons */
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  button.btn{font:inherit;font-size:13px;font-weight:600;border-radius:9px;padding:9px 16px;cursor:pointer;border:1px solid #2a3446;background:#161c27;color:#c9d3e4;transition:.12s}
+  button.btn:hover:not(:disabled){border-color:#3d4a62;color:#fff}
+  button.btn.primary{background:#4ade80;border-color:#4ade80;color:#06210f}
+  button.btn.primary:hover{background:#5ee78f}
+  button.btn:disabled{opacity:.4;cursor:not-allowed}
+  button.btn.mini{padding:6px 11px;font-size:12px;font-weight:500}
+
+  /* result */
+  #result{margin-top:12px}
+  .banner{padding:12px 14px;border-radius:11px;background:#16211c;border:1px solid #2f6b45;font-size:14px}
+  .banner .w{color:#4ade80;font-weight:700}
+  .banner .sub{color:#7f8ba0;font-size:12px;margin-top:4px}
+  .banner.pick{border-color:#3a4a63;background:#141c28}
+  .whowon{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .pick{
+    font:inherit;font-family:inherit;font-size:13px;font-weight:600;padding:11px 18px;border-radius:10px;
+    cursor:pointer;background:#1b3b29;border:1px solid #2f6b45;color:#8ff0b4;
+    -webkit-tap-highlight-color:transparent;user-select:none;
+  }
+  .pick:hover{background:#215032;color:#c8ffdc}
+  .pick:active{transform:scale(.96);background:#4ade80;color:#06210f}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;color:#6e798e;font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:5px 8px;border-bottom:1px solid #1f2634}
+  td{padding:6px 8px;border-bottom:1px solid #161c26}
+  tr:last-child td{border-bottom:none}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  td.pos{color:#4ade80}
+  td.neg{color:#f87171}
+  .empty-msg{color:#5d6779;font-size:12.5px;padding:6px 2px}
+  .tag{font-size:11px;padding:3px 8px;border-radius:20px;background:#161c27;border:1px solid #2a3446;color:#93a0b8;font-weight:600}
+  .foot{color:#4d5666;font-size:11.5px;line-height:1.6;margin-top:6px}
+
+  @media (max-width:640px){
+    body{-webkit-text-size-adjust:100%}
+    .app{padding:14px 12px calc(64px + env(safe-area-inset-bottom))}
+    .player{grid-template-columns:1fr auto 30px;grid-template-areas:"name cards rm" "hand hand rm" "bet chips rm";row-gap:8px}
+    .player .name{grid-area:name}
+    .cards{grid-area:cards}
+    .hand{grid-area:hand;text-align:left}
+    .bet{grid-area:bet;justify-self:start}
+    .chips-wrap{grid-area:chips}
+    .rmcell{grid-area:rm;align-items:center}
+    .rm{width:30px;height:100%;min-height:46px;font-size:19px}
+    .drow{grid-template-columns:15px repeat(13,1fr);gap:2px}
+    .dc{height:46px;font-size:11px}
+    .die{font-size:14px}
+    .bet .step{width:36px;height:36px;font-size:18px}
+    .bet .bval{min-width:46px;font-size:14px}
+    .slot{width:42px;height:52px;font-size:14px}
+    /* 16px stops iOS Safari zooming the page when an input is focused */
+    .player .name,.player .chips,#stake,#variant{font-size:16px}
+    .player .chips,#stake{width:88px;padding:8px 10px}
+    button.btn{padding:12px 16px;font-size:14px;flex:1 1 auto}
+    button.btn.mini{flex:0 0 auto;padding:10px 14px}
+    select{padding:9px 10px}
+    .ctrls{width:100%}
+    .fld{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>Teen <b>Patti</b> Scorer</h1>
+    <div class="ctrls">
+      <div class="fld">Variant
+        <select id="variant">
+          <option value="classic">Classic (high wins)</option>
+          <option value="muflis">Muflis (low wins)</option>
+          <option value="ak47">AK-47 (A-K-7 top)</option>
+        </select>
+      </div>
+      <div class="fld">Ante <input id="stake" type="number" min="1" step="1" inputmode="numeric" value="5"></div>
+      <span class="tag" id="potTag">Pot 15</span>
+      <span class="tag" id="roundTag">Round 1</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Players <span class="hint">tap a row to make them the active hand</span></h2>
+    <div id="players"></div>
+    <div class="actions" style="margin-top:10px">
+      <button class="btn mini" id="addPlayer">+ Add player</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Deal <span class="hint">tap a row, then tap cards from the deck — 3 per player</span></h2>
+    <div class="deck" id="deck"></div>
+    <div class="actions">
+      <button class="btn primary" id="score">Score round</button>
+      <button class="btn" id="clear">Clear cards</button>
+      <button class="btn" id="undo" disabled>Undo last round</button>
+      <button class="btn" id="reset">Reset game</button>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <div id="history"></div>
+    <div class="foot">
+      Ante model: every player pays the ante each round and the winner takes the pot
+      (zero-sum). Tied hands split the pot. Hand order: Trail &gt; Pure Sequence &gt;
+      Sequence &gt; Color &gt; Pair &gt; High Card. A-2-3 is the lowest sequence.
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ───────────────────────────── card model ───────────────────────────── */
+const SUIT_SYM  = ['\u2660','\u2665','\u2666','\u2663'];   // ♠ ♥ ♦ ♣
+const RANKS     = [14,13,12,11,10,9,8,7,6,5,4,3,2];
+
+const rankShort = r => r===14?'A':r===13?'K':r===12?'Q':r===11?'J':String(r);
+const rankName  = r => r===14?'Ace':r===13?'King':r===12?'Queen':r===11?'Jack':r===10?'10':String(r);
+const pluralRank= r => r===14?'Aces':r===13?'Kings':r===12?'Queens':r===11?'Jacks':String(r)+'s';
+
+function seqLabel(cards){
+  const v = cards.map(c=>c.r).sort((a,b)=>b-a);
+  if (v[0]===14 && v[1]===3 && v[2]===2) return '3-2-A';
+  return v.map(rankShort).join('-');
+}
+
+/* Hand evaluation -> { key:[category, tiebreakers...], label }.
+   Bigger key = stronger hand, always. Variant logic is applied at compare time. */
+function evalHand(cards, variant){
+  const v      = cards.map(c=>c.r).sort((a,b)=>b-a);
+  const flush  = cards.every(c=>c.s===cards[0].s);
+  const uniq   = [...new Set(v)];
+  const trio   = uniq.length===1;
+  const pair   = uniq.length===2;
+
+  let seq=false, seqHigh=0;
+  if (uniq.length===3){
+    const asc=[...v].sort((a,b)=>a-b);
+    if (asc[1]===asc[0]+1 && asc[2]===asc[1]+1){ seq=true; seqHigh=asc[2]; }
+    else if (asc[0]===2 && asc[1]===3 && asc[2]===14){ seq=true; seqHigh=3; }  // A-2-3 lowest
+  }
+
+  if (variant==='ak47'){
+    const s=[...v].sort((a,b)=>a-b).join(',');
+    if (s==='7,13,14') return { key:[9,14], cat:'AK47', label:'A-K-7 \u2014 AK-47 top hand' };
+  }
+
+  if (trio)           return { key:[6, v[0]],          cat:'TRIO',    label:`Trail of ${pluralRank(v[0])}` };
+  if (seq && flush)   return { key:[5, seqHigh],       cat:'PURESEQ', label:`Pure Sequence ${seqLabel(cards)}` };
+  if (seq)            return { key:[4, seqHigh],       cat:'SEQ',     label:`Sequence ${seqLabel(cards)}` };
+  if (flush)          return { key:[3, ...v],          cat:'COLOR',   label:`Color ${SUIT_SYM[cards[0].s]}` };
+
+  if (pair){
+    const pr     = v.find((x,i)=>v.indexOf(x)!==i);
+    const kicker = v.find(x=>x!==pr);
+    return { key:[2, pr, kicker], cat:'PAIR', label:`Pair of ${pluralRank(pr)}` };
+  }
+  return { key:[1, ...v], cat:'HIGH', label:`${rankName(v[0])} high` };
+}
+
+function cmpKeys(a,b){
+  const n = Math.max(a.length,b.length);
+  for (let i=0;i<n;i++){
+    const x = a[i] ?? 0, y = b[i] ?? 0;
+    if (x!==y) return x<y ? -1 : 1;
+  }
+  return 0;
+}
+
+/* ───────────────────────────── state ───────────────────────────── */
+let nextId = 1;
+const mkPlayer = (name, ante=5) => ({ id: nextId++, name, chips: 1000, cards: [], bet: ante });
+
+const state = {
+  variant : 'classic',
+  ante    : 5,
+  round   : 1,
+  active  : 0,
+  players : [ mkPlayer('Player 1'), mkPlayer('Player 2'), mkPlayer('Player 3') ],
+  result  : null,
+  picking : false,
+  history : []
+};
+
+const potOf = () => state.players.reduce((a,p)=>a+(p.bet||0),0);
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+
+/* ───────────────────────────── rendering ───────────────────────────── */
+function renderPlayers(){
+  $('#players').innerHTML = state.players.map((p,i)=>{
+    const slots = [0,1,2].map(k=>{
+      const c = p.cards[k];
+      if (!c) return `<button class="slot empty" data-p="${i}" data-k="${k}">+</button>`;
+      const red = (c.s===1||c.s===2);
+      return `<button class="slot filled${red?' red':''}" data-p="${i}" data-k="${k}" title="remove">${rankShort(c.r)}${SUIT_SYM[c.s]}</button>`;
+    }).join('');
+
+    const hand = p.cards.length===3
+      ? `<strong>${evalHand(p.cards, state.variant).label}</strong>`
+      : '';
+
+    const bet = p.bet || 0;
+    const canRemove = state.players.length > 2;
+    return `<div class="player${i===state.active?' active':''}" data-p="${i}">
+      <input class="name"   data-p="${i}" value="${esc(p.name)}" maxlength="16" spellcheck="false">
+      <div class="cards">${slots}</div>
+      <div class="hand">${hand}</div>
+      <div class="bet">
+        <button class="step" data-p="${i}" data-d="-1" aria-label="decrease bet">\u2212</button>
+        <span class="bval">${bet}</span>
+        <button class="step" data-p="${i}" data-d="1" aria-label="increase bet">+</button>
+      </div>
+      <div class="chips-wrap">
+        <span class="clabel">chips</span>
+        <input class="chips${p.chips<0?' neg':''}" data-p="${i}" type="number" value="${p.chips}">
+      </div>
+      <div class="rmcell">${canRemove
+        ? `<button class="rm" data-p="${i}" aria-label="remove player" title="remove player">\u00d7</button>`
+        : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderDeck(){
+  const used = new Set();
+  state.players.forEach(p=>p.cards.forEach(c=>used.add(c.r+'-'+c.s)));
+
+  // four rows, one per suit — ♠ ♥ ♦ ♣ down the left, ranks A..2 across
+  const rows = [0,1,2,3].map(s=>{
+    const red = (s===1||s===2) ? ' red' : '';
+    const cells = RANKS.map(r=>{
+      const u = used.has(r+'-'+s);
+      return `<button class="dc${red}${u?' used':''}" data-r="${r}" data-s="${s}"${u?' disabled':''}>${rankShort(r)}</button>`;
+    }).join('');
+    return `<div class="drow"><span class="die${red}">${SUIT_SYM[s]}</span>${cells}</div>`;
+  }).join('');
+  $('#deck').innerHTML = rows;
+}
+
+function renderResult(){
+  const r = state.result;
+  const el = $('#result');
+
+  // no cards dealt → ask who won, then settle from the bets already on the table
+  if (state.picking){
+    const pot = potOf();
+    el.innerHTML = `
+      <div class="banner pick">
+        <div><strong>No cards dealt</strong> — tap whoever won this hand</div>
+        <div class="whowon">
+          ${state.players.map((p,i)=>`<button class="pick" data-i="${i}">${esc(p.name)}</button>`).join('')}
+        </div>
+        <div class="sub">Pot ${pot} — settled from the bets already placed.</div>
+      </div>`;
+    return;
+  }
+
+  if (!r){ el.innerHTML=''; return; }
+
+  const names = r.winners.map(i=>state.players[i]?.name ?? r.names[i]).join(' & ');
+  const rows = r.rows.map(row=>{
+    const cls = row.net>0?'pos':row.net<0?'neg':'';
+    const sign = row.net>0?'+':'';
+    return `<tr>
+      <td>${esc(row.name)}</td>
+      <td>${esc(row.hand)}</td>
+      <td class="num">${row.bet ?? ''}</td>
+      <td class="num ${cls}">${sign}${row.net}</td>
+      <td class="num">${row.chips}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="banner">
+      <div><span class="w">${esc(names)}</span> ${r.winners.length>1?'split':'wins'} the pot of ${r.pot}</div>
+      <div class="sub">Round ${r.round} &middot; ${r.variantLabel}</div>
+    </div>
+    <table style="margin-top:10px">
+      <thead><tr><th>Player</th><th>Hand</th><th style="text-align:right">Bet</th><th style="text-align:right">Net</th><th style="text-align:right">Chips</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function renderHistory(){
+  const el = $('#history');
+  if (!state.history.length){
+    el.innerHTML = '<div class="empty-msg">No rounds scored yet.</div>';
+    return;
+  }
+  el.innerHTML = state.history.slice().reverse().map(h=>{
+    const nets = h.rows.map(r=>`${esc(r.name)} <span style="color:${r.net>0?'#4ade80':'#f87171'}">${r.net>0?'+':''}${r.net}</span>`).join(' &middot; ');
+    return `<div style="padding:8px 2px;border-bottom:1px solid #161c26;font-size:12.5px">
+      <span class="tag" style="margin-right:8px">R${h.round}</span>
+      <strong style="color:#fbbf24">${esc(h.rows.find(x=>x.net>0||h.rows.length===1)?.hand ?? '')}</strong>
+      <div style="color:#7f8ba0;margin-top:3px">${nets}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ───────────────────────────── persistence ───────────────────────────── */
+const STORE_KEY = 'teenpatti.scorer.v2';
+
+function saveState(){
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      variant : state.variant,
+      ante    : state.ante,
+      round   : state.round,
+      active  : state.active,
+      nextId,
+      players : state.players,
+      history : state.history,
+      result  : state.result,
+      picking : state.picking
+    }));
+  }catch(e){ /* private browsing / quota — the game still works in memory */ }
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+
+    if (typeof d.variant === 'string') state.variant = d.variant;
+    if (typeof d.ante === 'number' && d.ante > 0) state.ante = d.ante;
+    else if (typeof d.stake === 'number' && d.stake > 0) state.ante = d.stake;  // v2 payload
+    if (typeof d.round   === 'number' && d.round > 0) state.round = d.round;
+    if (typeof d.nextId  === 'number' && d.nextId > 0) nextId = d.nextId;
+
+    if (Array.isArray(d.players) && d.players.length){
+      state.players = d.players.map(p=>({
+        id    : p.id ?? nextId++,
+        name  : p.name ?? 'Player',
+        chips : typeof p.chips === 'number' ? p.chips : 0,
+        cards : Array.isArray(p.cards) ? p.cards : [],
+        bet   : typeof p.bet === 'number' ? p.bet : state.ante
+      }));
+    }
+    if (Array.isArray(d.history)) state.history = d.history;
+    state.result = d.result ?? null;
+    if (typeof d.picking === 'boolean') state.picking = d.picking && !state.result;
+    if (typeof d.active === 'number' && d.active < state.players.length) state.active = d.active;
+  }catch(e){ /* corrupt payload — fall back to a fresh game */ }
+}
+
+function syncHeader(){
+  $('#variant').value = state.variant;
+  $('#stake').value   = state.ante;
+}
+
+function render(){
+  $('#roundTag').textContent = 'Round ' + state.round;
+  $('#potTag').textContent   = 'Pot ' + potOf();
+  // with no cards on the table the button asks who won instead of ranking hands
+  $('#score').textContent = state.players.every(p=>p.cards.length===3)
+    ? 'Score round'
+    : 'Pick winner';
+  $('#undo').disabled = state.history.length===0;
+  renderPlayers();
+  renderDeck();
+  renderResult();
+  renderHistory();
+  saveState();
+}
+
+/* ───────────────────────────── actions ───────────────────────────── */
+function advanceActive(){
+  const n = state.players.length;
+  for (let k=1;k<=n;k++){
+    const i = (state.active + k) % n;
+    if (state.players[i].cards.length < 3){ state.active = i; return; }
+  }
+}
+
+function placeCard(r,s){
+  if (state.players.some(p=>p.cards.some(c=>c.r===r && c.s===s))) return;
+
+  let p = state.players[state.active];
+  if (!p || p.cards.length>=3){ advanceActive(); p = state.players[state.active]; }
+  if (!p || p.cards.length>=3) return;
+
+  p.cards.push({r,s});
+  if (p.cards.length===3) advanceActive();
+  state.result  = null;
+  state.picking = false;
+  render();
+}
+
+function removeCard(pi,ki){
+  const p = state.players[pi];
+  if (!p) return;
+  p.cards.splice(ki,1);
+  state.active = pi;
+  state.result = null;
+  render();
+}
+
+function clearCards(){
+  state.players.forEach(p=>p.cards = []);
+  state.active  = 0;
+  state.result  = null;
+  render();
+}
+
+function better(a,b){
+  const c = cmpKeys(a,b);
+  return state.variant === 'muflis' ? c < 0 : c > 0;
+}
+
+/* Cards are optional. If every player has a full hand we rank the cards;
+   otherwise we ask who won and settle the pot from the bets already placed. */
+function scoreRound(){
+  if (state.players.length < 2){ alert('Need at least 2 players.'); return; }
+
+  const dealt = state.players.every(p=>p.cards.length === 3);
+  if (!dealt){
+    state.picking = true;
+    state.result  = null;
+    render();
+    return;
+  }
+  state.picking = false;
+
+  const evals = state.players.map(p=>evalHand(p.cards, state.variant));
+
+  let bestKey = evals[0].key;
+  evals.forEach(e=>{ if (better(e.key, bestKey)) bestKey = e.key; });
+
+  const winners = [];
+  evals.forEach((e,i)=>{ if (cmpKeys(e.key, bestKey)===0) winners.push(i); });
+
+  settleRound(winners, evals);
+}
+
+/* winners: array of player indexes. evals: null when the winner was picked by hand. */
+function settleRound(winners, evals){
+  const n = state.players.length;
+  const pot = potOf();                       // each player's own bet, not a flat ante
+  if (pot <= 0){ alert('Bets are all zero — ante up first.'); return; }
+
+  const k = winners.length;
+  const share = Math.floor(pot / k);
+  const rem = pot - share * k;
+
+  const gains = new Array(n).fill(0);
+  winners.forEach((wi,idx)=>{ gains[wi] += share + (idx < rem ? 1 : 0); });
+
+  const snapshot = {
+    chips : state.players.map(p=>p.chips),
+    cards : state.players.map(p=>p.cards.map(c=>({r:c.r,s:c.s}))),
+    bets  : state.players.map(p=>p.bet)
+  };
+
+  state.players.forEach((p,i)=>{ p.chips += gains[i] - p.bet; });
+
+  const variantLabel = { classic:'Classic', muflis:'Muflis', ak47:'AK-47' }[state.variant];
+
+  state.result = {
+    round        : state.round,
+    pot,
+    winners,
+    manual       : !evals,
+    names        : state.players.map(p=>p.name),
+    variantLabel,
+    rows         : state.players.map((p,i)=>({
+      name  : p.name,
+      hand  : evals ? evals[i].label : 'picked by hand',
+      bet   : p.bet,
+      net   : gains[i] - p.bet,
+      chips : p.chips
+    }))
+  };
+
+  state.history.push({
+    round : state.round,
+    pot,
+    rows  : state.result.rows.map(r=>({...r})),
+    snapshot
+  });
+
+  state.round += 1;
+  state.players.forEach(p=>{ p.cards = []; p.bet = state.ante; });   // next hand back to the ante
+  state.active  = 0;
+  state.picking = false;
+  render();
+}
+
+function pickWinner(i){
+  if (!state.players[i]) return;
+  settleRound([i], null);
+}
+
+function undoLast(){
+  const last = state.history.pop();
+  if (!last) return;
+  state.players.forEach((p,i)=>{
+    p.chips = last.snapshot.chips[i];
+    p.cards = last.snapshot.cards[i].map(c=>({r:c.r,s:c.s}));
+    if (last.snapshot.bets) p.bet = last.snapshot.bets[i];
+  });
+  state.round = last.round;
+  state.result = null;
+  render();
+}
+
+function resetGame(){
+  if (!confirm('Start a fresh game? 3 players, 1000 chips each, history cleared.')) return;
+  // back to the default table: exactly 3 players, any extras you added are dropped
+  state.players = [
+    mkPlayer('Player 1', state.ante),
+    mkPlayer('Player 2', state.ante),
+    mkPlayer('Player 3', state.ante)
+  ];
+  state.history = [];
+  state.result = null;
+  state.round = 1;
+  state.active = 0;
+  render();
+}
+
+/* ───────────────────────────── wiring ───────────────────────────── */
+$('#players').addEventListener('click', e=>{
+  const slot = e.target.closest('.slot');
+  if (slot){
+    e.stopPropagation();
+    const pi = +slot.dataset.p, ki = +slot.dataset.k;
+    if (slot.classList.contains('empty')){
+      state.active = pi;
+      render();
+    } else {
+      removeCard(pi, ki);
+    }
+    return;
+  }
+  const step = e.target.closest('.step');
+  if (step){
+    e.stopPropagation();
+    raiseBet(+step.dataset.p, +step.dataset.d);
+    return;
+  }
+  const rm = e.target.closest('.rm');
+  if (rm){
+    e.stopPropagation();
+    removePlayer(+rm.dataset.p);
+    return;
+  }
+  if (e.target.closest('input')) return;
+  const row = e.target.closest('.player');
+  if (row){ state.active = +row.dataset.p; render(); }
+});
+
+$('#players').addEventListener('input', e=>{
+  const inp = e.target;
+  const pi = +inp.dataset.p;
+  if (inp.classList.contains('name')) state.players[pi].name = inp.value;
+  if (inp.classList.contains('chips')) state.players[pi].chips = parseInt(inp.value)||0;
+  saveState();
+});
+
+function raiseBet(pi, dir){
+  const p = state.players[pi];
+  if (!p) return;
+  const a = state.ante;
+  p.bet = Math.max(a, (p.bet || a) + dir * a);   // steps of one ante, never below the ante
+  render();
+}
+
+function nextPlayerName(){
+  const used = new Set(state.players.map(p=>p.name));
+  let n = state.players.length + 1;
+  while (used.has('Player ' + n)) n++;
+  return 'Player ' + n;
+}
+
+function removePlayer(pi){
+  if (state.players.length <= 2) return;   // a hand needs at least two
+  state.players.splice(pi, 1);
+  if (state.active >= state.players.length) state.active = 0;
+  state.result = null;
+  render();
+}
+
+$('#deck').addEventListener('click', e=>{
+  const c = e.target.closest('.dc');
+  if (!c || c.disabled) return;
+  placeCard(+c.dataset.r, +c.dataset.s);
+});
+
+$('#variant').addEventListener('change', e=>{
+  state.variant = e.target.value;
+  state.result = null;
+  render();
+});
+
+$('#stake').addEventListener('input', e=>{
+  state.ante = Math.max(1, parseInt(e.target.value)||1);
+  // the ante is the unit for everyone's hand — re-base every player on it
+  state.players.forEach(p=>{ p.bet = state.ante; });
+  render();
+});
+
+$('#score').addEventListener('click', scoreRound);
+
+$('#result').addEventListener('click', e=>{
+  const b = e.target.closest('.pick');
+  if (b) pickWinner(+b.dataset.i);
+});
+$('#clear').addEventListener('click', clearCards);
+$('#undo').addEventListener('click', undoLast);
+$('#reset').addEventListener('click', resetGame);
+
+$('#addPlayer').addEventListener('click', ()=>{
+  if (state.players.length >= 8) return;
+  state.players.push(mkPlayer(nextPlayerName(), state.ante));
+  render();
+});
+
+loadState();
+syncHeader();
+render();
+
+/* offline: registers the service worker so the app opens with no network */
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
