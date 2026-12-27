@@ -2,7 +2,7 @@
    Strategy: try the network, fall back to the cache. That keeps the app usable
    with no signal while still picking up edits on the next online load. */
 
-const CACHE = 'patti-scorer-v1';
+const CACHE = 'patti-scorer-v2';
 
 const SHELL = [
   './',
