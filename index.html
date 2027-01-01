@@ -45,10 +45,23 @@
   .player+.player{margin-top:4px}
   .player:hover{background:#141a24}
   .player.active{background:#16211c;border-color:#2f6b45}
+  .namewrap{display:flex;align-items:center;gap:6px;min-width:0}
+  .dbadge{
+    flex:0 0 33px;height:16px;border-radius:5px;display:flex;align-items:center;justify-content:center;
+    font-size:8px;font-weight:800;letter-spacing:.05em;color:#2b1e00;background:#fbbf24;visibility:hidden;
+  }
+  .dbadge.on{visibility:visible}
+  .player.dealing{box-shadow:inset 2px 0 0 #fbbf24}
   .player .name{width:100%;text-align:left;background:transparent;border-color:transparent;font-weight:600;font-size:13px}
   .player .name:focus{background:#141821;border-color:#4ade80}
   .player .chips{width:100%;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
   .player .chips.neg{color:#f87171}
+  .chiplock{
+    width:100%;text-align:right;font:inherit;font-family:inherit;font-size:13px;font-weight:700;
+    color:#7d879c;background:transparent;border:1px dashed #2a3446;border-radius:8px;padding:7px 9px;
+    cursor:pointer;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;
+  }
+  .chiplock:hover{border-color:#4ade80;color:#c9d3e4}
   .chips-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:0}
   .clabel{font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:#5d6779;font-weight:600}
 
@@ -170,7 +183,7 @@
     body{-webkit-text-size-adjust:100%}
     .app{padding:14px 12px calc(64px + env(safe-area-inset-bottom))}
     .player{grid-template-columns:1fr auto 30px;grid-template-areas:"name cards rm" "hand hand rm" "bet chips rm";row-gap:8px}
-    .player .name{grid-area:name}
+    .namewrap{grid-area:name}
     .cards{grid-area:cards}
     .hand{grid-area:hand;text-align:left}
     .bet{grid-area:bet;justify-self:start}
@@ -214,7 +227,7 @@
   </header>
 
   <section>
-    <h2>Players <span class="hint">tap a row to make them the active hand</span></h2>
+    <h2>Players <span class="hint">gold DEAL badge = who deals this round &middot; tap a row to make them the active hand</span></h2>
     <div id="players"></div>
     <div class="actions" style="margin-top:10px">
       <button class="btn mini" id="addPlayer">+ Add player</button>
@@ -334,6 +347,8 @@ const state = {
   players : [ mkPlayer('Player 1'), mkPlayer('Player 2'), mkPlayer('Player 3') ],
   result  : null,
   picking : false,
+  dealer  : 0,           // index of the player who deals this round (rotates after each hand)
+  unlocked: {},          // player ids whose chips were unlocked with the password this session
   baseline: {},          // player id -> chips at the start of the session
   history : []
 };
@@ -359,8 +374,14 @@ function renderPlayers(){
 
     const bet = p.bet || 0;
     const canRemove = state.players.length > 2;
-    return `<div class="player${i===state.active?' active':''}" data-p="${i}">
-      <input class="name"   data-p="${i}" value="${esc(p.name)}" maxlength="16" spellcheck="false">
+    const isDealer  = i === state.dealer;
+    const locked    = state.history.length > 0 && !state.unlocked[p.id];
+
+    return `<div class="player${i===state.active?' active':''}${isDealer?' dealing':''}" data-p="${i}">
+      <div class="namewrap">
+        <span class="dbadge${isDealer?' on':''}" title="deals this round">DEAL</span>
+        <input class="name" data-p="${i}" value="${esc(p.name)}" maxlength="16" spellcheck="false">
+      </div>
       <div class="cards">${slots}</div>
       <div class="hand">${hand}</div>
       <div class="bet">
@@ -370,7 +391,9 @@ function renderPlayers(){
       </div>
       <div class="chips-wrap">
         <span class="clabel">chips</span>
-        <input class="chips${p.chips<0?' neg':''}" data-p="${i}" type="number" value="${p.chips}">
+        ${locked
+          ? `<button class="chiplock" data-p="${i}" title="locked mid-game — tap to edit with password">${p.chips}</button>`
+          : `<input class="chips${p.chips<0?' neg':''}" data-p="${i}" type="number" value="${p.chips}">`}
       </div>
       <div class="rmcell">${canRemove
         ? `<button class="rm" data-p="${i}" aria-label="remove player" title="remove player">\u00d7</button>`
@@ -520,7 +543,8 @@ function saveState(){
       history : state.history,
       result  : state.result,
       picking : state.picking,
-      baseline: state.baseline
+      baseline: state.baseline,
+      dealer  : state.dealer
     }));
   }catch(e){ /* private browsing / quota — the game still works in memory */ }
 }
@@ -550,6 +574,7 @@ function loadState(){
     state.result = d.result ?? null;
     if (d.baseline && typeof d.baseline === 'object') state.baseline = d.baseline;
     if (typeof d.picking === 'boolean') state.picking = d.picking && !state.result;
+    if (typeof d.dealer === 'number' && d.dealer >= 0 && d.dealer < state.players.length) state.dealer = d.dealer;
     if (typeof d.active === 'number' && d.active < state.players.length) state.active = d.active;
   }catch(e){ /* corrupt payload — fall back to a fresh game */ }
 }
@@ -660,7 +685,8 @@ function settleRound(winners, evals){
   const snapshot = {
     chips : state.players.map(p=>p.chips),
     cards : state.players.map(p=>p.cards.map(c=>({r:c.r,s:c.s}))),
-    bets  : state.players.map(p=>p.bet)
+    bets  : state.players.map(p=>p.bet),
+    dealer: state.dealer
   };
 
   // remember where everyone started the session, so the settle-up summary
@@ -698,6 +724,7 @@ function settleRound(winners, evals){
 
   state.round += 1;
   state.players.forEach(p=>{ p.cards = []; p.bet = state.ante; });   // next hand back to the ante
+  state.dealer  = (state.dealer + 1) % state.players.length;          // deal rotates to the next player
   state.active  = 0;
   state.picking = false;
   render();
@@ -716,6 +743,7 @@ function undoLast(){
     p.cards = last.snapshot.cards[i].map(c=>({r:c.r,s:c.s}));
     if (last.snapshot.bets) p.bet = last.snapshot.bets[i];
   });
+  if (typeof last.snapshot.dealer === 'number') state.dealer = last.snapshot.dealer;
   state.round = last.round;
   state.result = null;
   render();
@@ -732,6 +760,8 @@ function resetGame(){
   state.history = [];
   state.result = null;
   state.baseline = {};
+  state.unlocked = {};
+  state.dealer = 0;
   state.round = 1;
   state.active = 0;
   render();
@@ -797,6 +827,22 @@ $('#players').addEventListener('click', e=>{
     askPassword(`Remove ${who} from the table?`, () => removePlayer(pi));
     return;
   }
+  const lock = e.target.closest('.chiplock');
+  if (lock){
+    e.stopPropagation();
+    const pi = +lock.dataset.p;
+    const p  = state.players[pi];
+    if (!p) return;
+    askPassword(`Edit ${p.name}'s chips? Mid-game edits re-base their settle-up position.`, () => {
+      state.unlocked[p.id] = true;
+      render();
+      setTimeout(()=>{
+        const el = document.querySelector(`.player[data-p="${pi}"] .chips`);
+        if (el){ el.focus(); if (el.select) el.select(); }
+      }, 40);
+    });
+    return;
+  }
   if (e.target.closest('input')) return;
   const row = e.target.closest('.player');
   if (row){ state.active = +row.dataset.p; render(); }
@@ -806,8 +852,23 @@ $('#players').addEventListener('input', e=>{
   const inp = e.target;
   const pi = +inp.dataset.p;
   if (inp.classList.contains('name')) state.players[pi].name = inp.value;
-  if (inp.classList.contains('chips')) state.players[pi].chips = parseInt(inp.value)||0;
+  if (inp.classList.contains('chips')){
+    const p = state.players[pi];
+    p.chips = parseInt(inp.value)||0;
+    // a mid-game correction is not a win or a loss — re-base so the
+    // settle-up summary doesn't invent a debt for it
+    if (state.history.length > 0) state.baseline[p.id] = p.chips;
+  }
   saveState();
+});
+
+/* one edit per unlock: as soon as the field loses focus it locks again */
+$('#players').addEventListener('change', e=>{
+  const inp = e.target;
+  if (!inp.classList || !inp.classList.contains('chips')) return;
+  const pi = +inp.dataset.p;
+  const p  = state.players[pi];
+  if (p && state.unlocked[p.id]){ delete state.unlocked[p.id]; render(); }
 });
 
 function raiseBet(pi, dir){
@@ -829,7 +890,12 @@ function removePlayer(pi){
   if (state.players.length <= 2) return;   // a hand needs at least two
   const gone = state.players[pi];
   delete state.baseline[gone.id];          // drop their session baseline too
+  delete state.unlocked[gone.id];
   state.players.splice(pi, 1);
+  // keep the dealer pointing at a real seat: if they were before the dealer,
+  // everyone shifts down one; if the dealer left, the next seat deals
+  if (pi < state.dealer) state.dealer--;
+  if (state.dealer >= state.players.length) state.dealer = 0;
   if (state.active >= state.players.length) state.active = 0;
   state.result = null;
   render();
